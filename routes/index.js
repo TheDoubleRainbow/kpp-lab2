@@ -3,7 +3,19 @@
 var express = require('express');
 var router = express.Router();
 
-var tokens = ["8d0d99c453975d045587b3ef103a98f7"];
+const { timingSafeEqual } = require('node:crypto');
+
+function requireWriteToken(req, res, next) {
+    const expected = process.env.KPP_ADMIN_TOKEN;
+    if (!expected) return res.status(503).json({ status: 'error', error: 'Writes are disabled' });
+    const authorization = req.get('Authorization') || '';
+    const supplied = Buffer.from(authorization);
+    const allowed = Buffer.from('Bearer ' + expected);
+    if (supplied.length !== allowed.length || !timingSafeEqual(supplied, allowed)) {
+        return res.status(401).json({ status: 'error', error: 'Invalid token' });
+    }
+    next();
+}
 var persons = [{ name: "Валерій", sName: "Жмишенко", id: 0 }, { name: "Ілья", sName: "Мендельсон", id: 1 }, { name: "Деніс", sName: "Петров", id: 2 }]
 var id = 2;
 
@@ -12,7 +24,7 @@ router.get('/', function(req, res, next) {
     res.render('index', { title: 'Express' });
 });
 
-router.post('/editPerson', function(req, res, next) {
+router.post('/editPerson', requireWriteToken, function(req, res, next) {
     	let didFind = false;
         for (let el of persons) {
         	didFind = false;
@@ -33,8 +45,7 @@ router.get('/getPersons', function(req, res, next) {
     res.send({status: "ok", data: persons})
 });
 
-router.post('/addPerson', function(req, res) {
-	if(req.body.token){
+router.post('/addPerson', requireWriteToken, function(req, res) {
 	    	if(req.body.name && req.body.sName){
 	    		let didFind = false
 		        for (let el of persons) {
@@ -56,13 +67,9 @@ router.post('/addPerson', function(req, res) {
 	    	else{
 	    		res.send({ status: "error", error: "Відсутні ім'я чи прізвище" })
 	    	}
-	    }
-	    else{
-	    	res.send({ status: "error", error: "Відсутній токен" })
-	    }
-	});
+});
 
-router.post('/deletePerson', function(req, res, next) {
+router.post('/deletePerson', requireWriteToken, function(req, res, next) {
     	let didFind = false;
         for (let el of persons) {
         	didFind = false;
